@@ -25,8 +25,50 @@ opentelemetry-demo:
         - name: LOCUST_BROWSER_TRAFFIC_ENABLED
           value: "false"
       resources:
+        requests:
+          memory: 300Mi
         limits:
           memory: 600Mi
+
+    # Memory requests below the limits.
+    # The upstream chart sets only limits, so Kubernetes uses the limit as the
+    # request and the scheduler reserves the worst case for every pod. On one
+    # 8 GB node that left no room for a rolling update (new pod starts before
+    # the old one stops), and rollouts got stuck in Pending. Requests should
+    # match typical usage; the limits (unchanged, from the chart) cap the
+    # worst case. Check real usage with: kubectl -n otel-demo top pods
+    kafka:
+      resources:
+        requests:
+          memory: 400Mi
+    recommendation:
+      resources:
+        requests:
+          memory: 200Mi
+    ad:
+      resources:
+        requests:
+          memory: 200Mi
+    fraud-detection:
+      resources:
+        requests:
+          memory: 200Mi
+    frontend:
+      resources:
+        requests:
+          memory: 150Mi
+    accounting:
+      resources:
+        requests:
+          memory: 100Mi
+    cart:
+      resources:
+        requests:
+          memory: 100Mi
+    payment:
+      resources:
+        requests:
+          memory: 80Mi
 
   # The demo's own collector stays, as the single OTLP endpoint the services
   # send to (otel-collector:4317/4318). It runs as a Deployment without the
@@ -35,6 +77,9 @@ opentelemetry-demo:
   # observability stack (Part 2), not to the app.
   opentelemetry-collector:
     mode: deployment
+    resources:
+      requests:
+        memory: 200Mi
     presets:
       hostMetrics:
         enabled: false
