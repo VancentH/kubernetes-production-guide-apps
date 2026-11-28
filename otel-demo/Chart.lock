@@ -1,0 +1,6 @@
+dependencies:
+- name: opentelemetry-demo
+  repository: https://open-telemetry.github.io/opentelemetry-helm-charts
+  version: 0.42.8
+digest: sha256:2f5e685b7205fc3b1a5151431f9a4531505f916d4bbb4e220be530f6ef73086c
+generated: "2026-11-28T21:23:00.962831+01:00"

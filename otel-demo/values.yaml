@@ -1,0 +1,79 @@
+# Values for the upstream opentelemetry-demo chart live under its name.
+opentelemetry-demo:
+  default:
+    schedulingRules:
+      # App workloads run on the autoscaled workload pool, not the system pool
+      nodeSelector:
+        node-role.kpg.io/pool: workload
+
+  components:
+    # Not needed for this lab: the LLM agent stack (agent, chatbot, mcp) and
+    # the telemetry docs site. Turning them off saves about 1.6 GiB of memory.
+    agent:
+      enabled: false
+    chatbot:
+      enabled: false
+    mcp:
+      enabled: false
+    telemetry-docs:
+      enabled: false
+
+    load-generator:
+      # Browser users run a headless Chromium (Playwright) and are the main
+      # memory consumer; plain HTTP users are enough to drive traffic
+      envOverrides:
+        - name: LOCUST_BROWSER_TRAFFIC_ENABLED
+          value: "false"
+      resources:
+        limits:
+          memory: 600Mi
+
+  # The demo's own collector stays, as the single OTLP endpoint the services
+  # send to (otel-collector:4317/4318). It runs as a Deployment without the
+  # Kubernetes presets: those need a ClusterRole, which the "apps" AppProject
+  # does not allow, and node and cluster metrics belong to the platform
+  # observability stack (Part 2), not to the app.
+  opentelemetry-collector:
+    mode: deployment
+    presets:
+      hostMetrics:
+        enabled: false
+      kubernetesAttributes:
+        enabled: false
+      kubeletMetrics:
+        enabled: false
+      clusterMetrics:
+        enabled: false
+      annotationDiscovery:
+        metrics:
+          enabled: false
+    config:
+      # Until Part 2 provides the backends, telemetry only goes to the debug
+      # exporter. Part 2 replaces these exporters with the platform collector.
+      exporters:
+        debug:
+          verbosity: basic
+      service:
+        pipelines:
+          traces:
+            exporters: [debug, span_metrics]
+          metrics:
+            exporters: [debug]
+          logs:
+            exporters: [debug]
+          profiles:
+            exporters: [debug]
+
+  # Backends bundled with the demo are replaced by the platform stack (Part 2)
+  jaeger:
+    enabled: false
+  prometheus:
+    enabled: false
+  grafana:
+    enabled: false
+  opensearch:
+    enabled: false
+
+# Public entry point of the shop, attached to the shared Gateway
+route:
+  hostname: shop.lab.vilog.dev

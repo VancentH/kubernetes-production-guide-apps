@@ -1,0 +1,4 @@
+# Helm dependencies are downloaded by Argo CD (and by "helm dependency build"
+# locally); only Chart.lock is committed
+**/charts/*.tgz
+.DS_Store
