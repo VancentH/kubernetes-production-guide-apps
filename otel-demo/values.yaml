@@ -93,19 +93,44 @@ opentelemetry-demo:
         metrics:
           enabled: false
     config:
-      # Until Part 2 provides the backends, telemetry only goes to the debug
-      # exporter. Part 2 replaces these exporters with the platform collector.
+      # Telemetry goes to the platform's backends in the observability
+      # namespace (infra repo). The demo's own exporters (Jaeger, OpenSearch,
+      # Prometheus in this namespace) stay defined but unused: the collector
+      # only starts the exporters that a pipeline uses.
       exporters:
         debug:
           verbosity: basic
+        otlp_grpc/tempo:
+          endpoint: tempo.observability.svc:4317
+          tls:
+            insecure: true
+          sending_queue:
+            batch: {}
+        otlp_http/prometheus:
+          endpoint: http://kube-prometheus-stack-prometheus.observability.svc:9090/api/v1/otlp
+          tls:
+            insecure: true
+          sending_queue:
+            batch: {}
+        # Loki accepts OTLP natively; trace_id and span_id end up as
+        # structured metadata, which links each log line to its trace
+        otlp_http/loki:
+          endpoint: http://loki.observability.svc:3100/otlp
+          tls:
+            insecure: true
+          sending_queue:
+            batch: {}
       service:
         pipelines:
           traces:
-            exporters: [debug, span_metrics]
+            # span_metrics turns spans into request, error and duration
+            # metrics (the metrics pipeline sends them to Prometheus)
+            exporters: [otlp_grpc/tempo, span_metrics]
           metrics:
-            exporters: [debug]
+            exporters: [otlp_http/prometheus]
           logs:
-            exporters: [debug]
+            exporters: [otlp_http/loki]
+          # No profiles backend in this lab
           profiles:
             exporters: [debug]
 
