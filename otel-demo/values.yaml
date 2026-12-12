@@ -18,7 +18,130 @@ opentelemetry-demo:
     telemetry-docs:
       enabled: false
 
+    # ---- Service ports that Istio understands ------------------------------
+    # The upstream chart names every service port "tcp-service". Istio reads
+    # the protocol from the port name, and a "tcp" prefix means plain TCP: no
+    # HTTP/gRPC metrics (istio_requests_total, so no SLOs), and no HTTP routing
+    # (no canary or header routing for Argo Rollouts). Each service below
+    # turns the chart's port off and declares it again as "grpc" or "http".
+    # Kafka, PostgreSQL and Valkey are not HTTP and stay TCP.
+    #
+    # "port: 0" turns it off: the chart only adds "tcp-service" when
+    # service.port is truthy, and 0 is false in Go templates. ("port: null"
+    # would be cleaner, but Helm does not remove a subchart default with null.)
+    #
+    # ---- Memory requests below the limits ----------------------------------
+    # The upstream chart sets only limits, so Kubernetes uses the limit as the
+    # request and the scheduler reserves the worst case for every pod. On one
+    # 8 GB node that left no room for a rolling update (new pod starts before
+    # the old one stops), and rollouts got stuck in Pending. Requests should
+    # match typical usage; the limits (unchanged, from the chart) cap the
+    # worst case. Check real usage with: kubectl -n otel-demo top pods
+
+    # gRPC services
+    ad:
+      service:
+        port: 0
+      ports:
+        - name: grpc
+          value: 8080
+        - name: prometheus
+          value: 9465
+      resources:
+        requests:
+          memory: 200Mi
+    cart:
+      service:
+        port: 0
+      ports:
+        - name: grpc
+          value: 8080
+      resources:
+        requests:
+          memory: 100Mi
+    checkout:
+      service:
+        port: 0
+      ports:
+        - name: grpc
+          value: 8080
+    currency:
+      service:
+        port: 0
+      ports:
+        - name: grpc
+          value: 8080
+    payment:
+      service:
+        port: 0
+      ports:
+        - name: grpc
+          value: 8080
+      resources:
+        requests:
+          memory: 80Mi
+    product-catalog:
+      service:
+        port: 0
+      ports:
+        - name: grpc
+          value: 8080
+    recommendation:
+      service:
+        port: 0
+      ports:
+        - name: grpc
+          value: 8080
+      resources:
+        requests:
+          memory: 200Mi
+
+    # HTTP services
+    email:
+      service:
+        port: 0
+      ports:
+        - name: http
+          value: 8080
+    frontend:
+      service:
+        port: 0
+      ports:
+        - name: http
+          value: 8080
+      resources:
+        requests:
+          memory: 150Mi
+    frontend-proxy:
+      service:
+        port: 0
+      ports:
+        - name: http
+          value: 8080
+    image-provider:
+      service:
+        port: 0
+      ports:
+        - name: http
+          value: 8081
+    quote:
+      service:
+        port: 0
+      ports:
+        - name: http
+          value: 8080
+    shipping:
+      service:
+        port: 0
+      ports:
+        - name: http
+          value: 8080
     load-generator:
+      service:
+        port: 0
+      ports:
+        - name: http
+          value: 8089
       # Browser users run a headless Chromium (Playwright) and are the main
       # memory consumer; plain HTTP users are enough to drive traffic
       envOverrides:
@@ -30,45 +153,19 @@ opentelemetry-demo:
         limits:
           memory: 600Mi
 
-    # Memory requests below the limits.
-    # The upstream chart sets only limits, so Kubernetes uses the limit as the
-    # request and the scheduler reserves the worst case for every pod. On one
-    # 8 GB node that left no room for a rolling update (new pod starts before
-    # the old one stops), and rollouts got stuck in Pending. Requests should
-    # match typical usage; the limits (unchanged, from the chart) cap the
-    # worst case. Check real usage with: kubectl -n otel-demo top pods
+    # Not HTTP: only memory requests
     kafka:
       resources:
         requests:
           memory: 400Mi
-    recommendation:
-      resources:
-        requests:
-          memory: 200Mi
-    ad:
-      resources:
-        requests:
-          memory: 200Mi
     fraud-detection:
       resources:
         requests:
           memory: 200Mi
-    frontend:
-      resources:
-        requests:
-          memory: 150Mi
     accounting:
       resources:
         requests:
           memory: 100Mi
-    cart:
-      resources:
-        requests:
-          memory: 100Mi
-    payment:
-      resources:
-        requests:
-          memory: 80Mi
 
   # The demo's own collector stays, as the single OTLP endpoint the services
   # send to (otel-collector:4317/4318). It runs as a Deployment without the
