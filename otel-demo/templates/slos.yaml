@@ -1,0 +1,9 @@
+{{- /*
+SLO definitions live in slos/ as plain files and are copied in unrendered:
+their queries contain Sloth's own {{.window}} placeholder, which Helm must
+not try to render.
+*/ -}}
+{{- range $path, $_ := .Files.Glob "slos/*.yaml" }}
+---
+{{ $.Files.Get $path }}
+{{- end }}

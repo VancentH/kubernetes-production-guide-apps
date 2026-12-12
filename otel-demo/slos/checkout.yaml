@@ -1,0 +1,62 @@
+# SLOs for checkout (tier 1: Place an order).
+# Targets from the service tiers in the design doc (Part 0). Measured by the
+# Istio sidecar of checkout (reporter="destination"), so the numbers are what
+# its callers experience at its door, independent of the app's own metrics.
+# Sloth turns this into recording rules and multi-window burn-rate alerts.
+apiVersion: sloth.slok.dev/v1
+kind: PrometheusServiceLevel
+metadata:
+  name: checkout
+spec:
+  service: checkout
+  labels:
+    tier: "1"
+  slos:
+    - name: availability
+      objective: 99.95
+      description: "99.95% of requests succeed (failure: gRPC status UNKNOWN, DEADLINE_EXCEEDED, RESOURCE_EXHAUSTED, INTERNAL, UNAVAILABLE or DATA_LOSS)."
+      sli:
+        events:
+          # "or vector(0)": no failed requests must count as 0, not as no data
+          errorQuery: |
+            (sum(rate(istio_requests_total{reporter="destination", destination_workload_namespace="otel-demo", destination_workload="checkout", grpc_response_status=~"2|4|8|13|14|15"}[{{.window}}])) or vector(0))
+          totalQuery: |
+            sum(rate(istio_requests_total{reporter="destination", destination_workload_namespace="otel-demo", destination_workload="checkout"}[{{.window}}]))
+      alerting:
+        name: CheckoutAvailability
+        labels:
+          category: availability
+        annotations:
+          summary: "checkout is burning its availability error budget"
+        pageAlert:
+          labels:
+            severity: critical
+        ticketAlert:
+          labels:
+            severity: warning
+
+    - name: latency
+      objective: 99
+      description: "p99 < 1s: 99% of requests finish within 1000ms."
+      sli:
+        events:
+          # Slow requests = all requests minus those in the <= 1000ms bucket.
+          # Prometheus 3 stores bucket bounds as floats ("1000.0"), hence the regex.
+          errorQuery: |
+            sum(rate(istio_request_duration_milliseconds_count{reporter="destination", destination_workload_namespace="otel-demo", destination_workload="checkout"}[{{.window}}]))
+            -
+            sum(rate(istio_request_duration_milliseconds_bucket{reporter="destination", destination_workload_namespace="otel-demo", destination_workload="checkout", le=~"1000|1000.0"}[{{.window}}]))
+          totalQuery: |
+            sum(rate(istio_request_duration_milliseconds_count{reporter="destination", destination_workload_namespace="otel-demo", destination_workload="checkout"}[{{.window}}]))
+      alerting:
+        name: CheckoutLatency
+        labels:
+          category: latency
+        annotations:
+          summary: "checkout is burning its latency error budget (p99 < 1s)"
+        pageAlert:
+          labels:
+            severity: critical
+        ticketAlert:
+          labels:
+            severity: warning

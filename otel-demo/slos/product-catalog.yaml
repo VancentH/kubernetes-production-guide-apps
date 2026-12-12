@@ -1,0 +1,62 @@
+# SLOs for product-catalog (tier 2: List and view products).
+# Targets from the service tiers in the design doc (Part 0). Measured by the
+# Istio sidecar of product-catalog (reporter="destination"), so the numbers are what
+# its callers experience at its door, independent of the app's own metrics.
+# Sloth turns this into recording rules and multi-window burn-rate alerts.
+apiVersion: sloth.slok.dev/v1
+kind: PrometheusServiceLevel
+metadata:
+  name: product-catalog
+spec:
+  service: product-catalog
+  labels:
+    tier: "2"
+  slos:
+    - name: availability
+      objective: 99.9
+      description: "99.9% of requests succeed (failure: gRPC status UNKNOWN, DEADLINE_EXCEEDED, RESOURCE_EXHAUSTED, INTERNAL, UNAVAILABLE or DATA_LOSS)."
+      sli:
+        events:
+          # "or vector(0)": no failed requests must count as 0, not as no data
+          errorQuery: |
+            (sum(rate(istio_requests_total{reporter="destination", destination_workload_namespace="otel-demo", destination_workload="product-catalog", grpc_response_status=~"2|4|8|13|14|15"}[{{.window}}])) or vector(0))
+          totalQuery: |
+            sum(rate(istio_requests_total{reporter="destination", destination_workload_namespace="otel-demo", destination_workload="product-catalog"}[{{.window}}]))
+      alerting:
+        name: ProductCatalogAvailability
+        labels:
+          category: availability
+        annotations:
+          summary: "product-catalog is burning its availability error budget"
+        pageAlert:
+          labels:
+            severity: critical
+        ticketAlert:
+          labels:
+            severity: warning
+
+    - name: latency
+      objective: 95
+      description: "p95 < 500ms: 95% of requests finish within 500ms."
+      sli:
+        events:
+          # Slow requests = all requests minus those in the <= 500ms bucket.
+          # Prometheus 3 stores bucket bounds as floats ("500.0"), hence the regex.
+          errorQuery: |
+            sum(rate(istio_request_duration_milliseconds_count{reporter="destination", destination_workload_namespace="otel-demo", destination_workload="product-catalog"}[{{.window}}]))
+            -
+            sum(rate(istio_request_duration_milliseconds_bucket{reporter="destination", destination_workload_namespace="otel-demo", destination_workload="product-catalog", le=~"500|500.0"}[{{.window}}]))
+          totalQuery: |
+            sum(rate(istio_request_duration_milliseconds_count{reporter="destination", destination_workload_namespace="otel-demo", destination_workload="product-catalog"}[{{.window}}]))
+      alerting:
+        name: ProductCatalogLatency
+        labels:
+          category: latency
+        annotations:
+          summary: "product-catalog is burning its latency error budget (p95 < 500ms)"
+        pageAlert:
+          labels:
+            severity: critical
+        ticketAlert:
+          labels:
+            severity: warning

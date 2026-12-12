@@ -1,0 +1,36 @@
+# SLOs for recommendation (tier 3: Show recommendations (hidden on failure)).
+# Targets from the service tiers in the design doc (Part 0). Measured by the
+# Istio sidecar of recommendation (reporter="destination"), so the numbers are what
+# its callers experience at its door, independent of the app's own metrics.
+# Sloth turns this into recording rules and multi-window burn-rate alerts.
+apiVersion: sloth.slok.dev/v1
+kind: PrometheusServiceLevel
+metadata:
+  name: recommendation
+spec:
+  service: recommendation
+  labels:
+    tier: "3"
+  slos:
+    - name: availability
+      objective: 99.0
+      description: "99.0% of requests succeed (failure: gRPC status UNKNOWN, DEADLINE_EXCEEDED, RESOURCE_EXHAUSTED, INTERNAL, UNAVAILABLE or DATA_LOSS)."
+      sli:
+        events:
+          # "or vector(0)": no failed requests must count as 0, not as no data
+          errorQuery: |
+            (sum(rate(istio_requests_total{reporter="destination", destination_workload_namespace="otel-demo", destination_workload="recommendation", grpc_response_status=~"2|4|8|13|14|15"}[{{.window}}])) or vector(0))
+          totalQuery: |
+            sum(rate(istio_requests_total{reporter="destination", destination_workload_namespace="otel-demo", destination_workload="recommendation"}[{{.window}}]))
+      alerting:
+        name: RecommendationAvailability
+        labels:
+          category: availability
+        annotations:
+          summary: "recommendation is burning its availability error budget"
+        # Tier 3 degrades gracefully (the shop hides it): open a ticket, never page
+        pageAlert:
+          disable: true
+        ticketAlert:
+          labels:
+            severity: warning
