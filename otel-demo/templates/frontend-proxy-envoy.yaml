@@ -1,0 +1,15 @@
+{{- /*
+Envoy configuration for frontend-proxy (see the file for why it differs from
+the image's built-in one). Copied in unrendered: it contains ${VARS} that the
+container fills in with envsubst at start-up. Changing the file does not
+restart the pod: run "kubectl -n otel-demo rollout restart deploy/frontend-proxy".
+*/ -}}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: frontend-proxy-envoy
+  labels:
+    app.kubernetes.io/part-of: otel-demo
+data:
+  envoy.tmpl.yaml: |-
+{{ .Files.Get "files/frontend-proxy/envoy.tmpl.yaml" | indent 4 }}

@@ -118,6 +118,13 @@ opentelemetry-demo:
       ports:
         - name: http
           value: 8080
+      # Envoy config with Host rewriting (templates/frontend-proxy-envoy.yaml),
+      # mounted over the image's built-in template
+      mountedConfigMaps:
+        - name: envoy-config
+          existingConfigMap: frontend-proxy-envoy
+          mountPath: /home/envoy/envoy.tmpl.yaml
+          subPath: envoy.tmpl.yaml
     image-provider:
       service:
         port: 0
