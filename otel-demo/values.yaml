@@ -116,10 +116,13 @@ opentelemetry-demo:
       # The upstream chart has no readiness probe, so a new pod counted as ready
       # before the app listened on its port, and the first requests failed
       # (503, response flags URX,UF). Every release would start with errors.
+      # The chart's schema only accepts httpGet; favicon.ico is a static file, so
+      # the check does not depend on the backend services.
       readinessProbe:
-        tcpSocket:
+        httpGet:
+          path: /favicon.ico
           port: 8080
-        periodSeconds: 3
+        periodSeconds: 5
       resources:
         requests:
           memory: 150Mi
