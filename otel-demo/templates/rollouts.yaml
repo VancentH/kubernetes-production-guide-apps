@@ -1,0 +1,9 @@
+{{- /*
+Rollouts live in rollouts/ as plain files and are copied in unrendered: the
+analysis queries contain Argo Rollouts' own {{args.*}} placeholders, which
+Helm must not try to render.
+*/ -}}
+{{- range $path, $_ := .Files.Glob "rollouts/*.yaml" }}
+---
+{{ $.Files.Get $path }}
+{{- end }}

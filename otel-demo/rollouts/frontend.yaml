@@ -1,0 +1,97 @@
+# Weighted canary for frontend.
+#
+#   Gateway -> frontend-proxy -> [sidecar: VirtualService] -> frontend stable
+#                                                          -> frontend canary
+#
+# The traffic is split between frontend-proxy and frontend, not at the
+# Gateway: the Gateway only knows frontend-proxy. frontend-proxy's sidecar
+# applies the VirtualService because the request's Host is "frontend"
+# (auto_host_rewrite in files/frontend-proxy/envoy.tmpl.yaml).
+apiVersion: argoproj.io/v1alpha1
+kind: Rollout
+metadata:
+  name: frontend
+  labels:
+    app.kubernetes.io/part-of: otel-demo
+spec:
+  replicas: 1
+  revisionHistoryLimit: 3
+  # The pod template stays in the upstream chart's Deployment, so image, env
+  # and resources are still set in values.yaml. A change there starts a canary.
+  # The Deployment itself is scaled to 0 once the Rollout is healthy.
+  workloadRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: frontend
+    scaleDown: onsuccess
+  strategy:
+    canary:
+      trafficRouting:
+        istio:
+          virtualService:
+            name: frontend
+            routes:
+              - primary
+          # Subsets of one Service instead of two Services: callers keep using
+          # the name "frontend"
+          destinationRule:
+            name: frontend
+            stableSubsetName: stable
+            canarySubsetName: canary
+      # Runs in the background from the first traffic shift until the end. A
+      # failure at any point sends all traffic back to stable.
+      analysis:
+        startingStep: 1
+        templates:
+          - templateName: canary-http
+        args:
+          - name: workload
+            value: frontend
+          - name: canary-hash
+            valueFrom:
+              podTemplateHashValue: Latest
+      steps:
+        - setWeight: 10
+        - pause: {duration: 5m}
+        - setWeight: 50
+        - pause: {duration: 3m}
+---
+apiVersion: networking.istio.io/v1
+kind: VirtualService
+metadata:
+  name: frontend
+  labels:
+    app.kubernetes.io/part-of: otel-demo
+spec:
+  hosts:
+    - frontend
+  http:
+    - name: primary
+      # Argo Rollouts changes the weights during a release (Argo CD ignores
+      # them, see platform/apps/otel-demo.yaml in the infra repo)
+      route:
+        - destination:
+            host: frontend
+            subset: stable
+          weight: 100
+        - destination:
+            host: frontend
+            subset: canary
+          weight: 0
+---
+apiVersion: networking.istio.io/v1
+kind: DestinationRule
+metadata:
+  name: frontend
+  labels:
+    app.kubernetes.io/part-of: otel-demo
+spec:
+  host: frontend
+  subsets:
+    # Argo Rollouts adds the label rollouts-pod-template-hash to each subset
+    - name: stable
+      labels:
+        opentelemetry.io/name: frontend
+    - name: canary
+      labels:
+        opentelemetry.io/name: frontend

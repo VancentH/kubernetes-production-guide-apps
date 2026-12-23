@@ -1,0 +1,48 @@
+# Is the canary healthy? Shared by the Rollouts of HTTP services.
+#
+# Same Istio metrics as the SLOs (slos/), but only for the canary's own pods:
+# with a small share of the traffic, its errors would disappear in the
+# service's average. Pod names contain the pod hash of their version
+# (frontend-<hash>-xxxxx), which Argo Rollouts passes in as canary-hash.
+#
+# No data counts as a failure: a canary that cannot be measured must not be
+# promoted (docs/postmortems/2026-12-14-istio-saw-tcp.md in the infra repo).
+apiVersion: argoproj.io/v1alpha1
+kind: AnalysisTemplate
+metadata:
+  name: canary-http
+spec:
+  args:
+    - name: workload
+    - name: canary-hash
+  metrics:
+    # The SLO is 99.9%, but the lab's canary gets only a few dozen requests per
+    # window: one failed request is already 2-3%. 95% tolerates a single error
+    # and still catches a broken release.
+    - name: success-rate
+      initialDelay: 90s
+      interval: 30s
+      # The third failed measurement aborts the release
+      failureLimit: 2
+      successCondition: len(result) > 0 && result[0] >= 0.95
+      provider:
+        prometheus:
+          address: http://kube-prometheus-stack-prometheus.observability.svc:9090
+          query: |
+            1 - (
+              (sum(rate(istio_requests_total{reporter="destination", destination_workload_namespace="otel-demo", destination_workload="{{args.workload}}", pod=~"{{args.workload}}-{{args.canary-hash}}-.*", response_code=~"5.."}[2m])) or vector(0))
+              /
+              sum(rate(istio_requests_total{reporter="destination", destination_workload_namespace="otel-demo", destination_workload="{{args.workload}}", pod=~"{{args.workload}}-{{args.canary-hash}}-.*"}[2m]))
+            )
+
+    # Tier 2 latency target: p95 < 500ms
+    - name: latency-p95
+      initialDelay: 90s
+      interval: 30s
+      failureLimit: 2
+      successCondition: len(result) > 0 && result[0] < 500
+      provider:
+        prometheus:
+          address: http://kube-prometheus-stack-prometheus.observability.svc:9090
+          query: |
+            histogram_quantile(0.95, sum by (le) (rate(istio_request_duration_milliseconds_bucket{reporter="destination", destination_workload_namespace="otel-demo", destination_workload="{{args.workload}}", pod=~"{{args.workload}}-{{args.canary-hash}}-.*"}[2m])))
