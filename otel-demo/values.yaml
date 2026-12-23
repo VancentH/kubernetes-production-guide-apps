@@ -112,12 +112,7 @@ opentelemetry-demo:
       # Any change to the pod template starts a canary (rollouts/frontend.yaml).
       # Raise this number to release without changing anything else.
       podAnnotations:
-        kpg.io/release: "3"
-      # DRILL: broken on purpose. The host name has a typo (product-catalogue),
-      # so the pod starts and passes its probes, but product requests fail.
-      envOverrides:
-        - name: PRODUCT_CATALOG_ADDR
-          value: product-catalogue:8080
+        kpg.io/release: "2"
       # The upstream chart has no readiness probe, so a new pod counted as ready
       # before the app listened on its port, and the first requests failed
       # (503, response flags URX,UF). Every release would start with errors.
