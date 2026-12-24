@@ -69,7 +69,7 @@ opentelemetry-demo:
       # service.version on every span. Changing it starts a release.
       envOverrides:
         - name: OTEL_RESOURCE_ATTRIBUTES
-          value: service.version=3.1.0-r1,service.criticality=critical
+          value: service.version=3.1.0-r2,service.criticality=critical
     currency:
       service:
         port: 0
