@@ -144,6 +144,10 @@ opentelemetry-demo:
           existingConfigMap: frontend-proxy-envoy
           mountPath: /home/envoy/envoy.tmpl.yaml
           subPath: envoy.tmpl.yaml
+      # A subPath mount is not updated in a running pod. Raise this number when
+      # files/frontend-proxy/envoy.tmpl.yaml changes, to restart Envoy.
+      podAnnotations:
+        kpg.io/envoy-config: "2"
     image-provider:
       service:
         port: 0

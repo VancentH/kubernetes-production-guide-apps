@@ -2,7 +2,7 @@
 # 3.1.0 (src/frontend-proxy/envoy.tmpl.yaml, Apache License 2.0), the same
 # release as the frontend-proxy image. Rendered with envsubst at start-up.
 #
-# Only change: "auto_host_rewrite: true" on every route. Upstream forwards
+# First change: "auto_host_rewrite: true" on every route. Upstream forwards
 # the client's Host header (e.g. "frontend-proxy:8080" from the load
 # generator). Behind an Istio sidecar, HTTP traffic is routed by Host, not by
 # destination IP, so that request went back to frontend-proxy itself (a loop),
@@ -86,6 +86,11 @@ static_resources:
                               prefix_rewrite: "/",
                               timeout: 0s,
                             }
+                        # Lab change: "/feature" below matches any path that starts
+                        # with it, so "/featureapi/..." would get around the block
+                        # for /feature on the Gateway (templates/httproute.yaml)
+                        - match: { safe_regex: { regex: "/feature[^/].*" } }
+                          direct_response: { status: 404 }
                         - match: { prefix: "/feature" }
                           route:
                             auto_host_rewrite: true

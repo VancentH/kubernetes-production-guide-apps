@@ -1,7 +1,7 @@
 # The shop at https://shop.lab.vilog.dev. The shared Gateway terminates TLS
 # with the wildcard certificate, and external-dns creates the DNS record from
 # the hostname. frontend-proxy (Envoy) serves the shop and also routes
-# /feature (flagd UI) and /loadgen (Locust UI).
+# /feature (flagd UI) and /loadgen (Locust UI); those two are not public.
 apiVersion: gateway.networking.k8s.io/v1
 kind: HTTPRoute
 metadata:
@@ -16,6 +16,23 @@ spec:
   hostnames:
     - {{ .Values.route.hostname | quote }}
   rules:
+    # Admin tools without a login: anyone could break the shop (paymentFailure)
+    # or start a load test. From outside they lead to the shop; use them with
+    #   kubectl -n otel-demo port-forward svc/frontend-proxy 8080:8080
+    - matches:
+        - path:
+            type: PathPrefix
+            value: /feature
+        - path:
+            type: PathPrefix
+            value: /loadgen
+      filters:
+        - type: RequestRedirect
+          requestRedirect:
+            path:
+              type: ReplaceFullPath
+              replaceFullPath: /
+            statusCode: 302
     # Baggage decides who reaches a canary (rollouts/checkout.yaml), so it must
     # not come from the internet. Testers enter behind the Gateway instead, with
     # kubectl port-forward to frontend-proxy. Side effect: baggage set by the
