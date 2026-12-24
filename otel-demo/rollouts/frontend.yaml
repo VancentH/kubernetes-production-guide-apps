@@ -55,16 +55,23 @@ spec:
               podTemplateHashValue: Latest
       steps:
         # 0: the Experiment creates the two pods and a Service for each, sends
-        # them traffic, and removes everything at the end
+        # them traffic, and removes everything at the end.
+        # The Service names are set on purpose. Without them, Argo Rollouts
+        # v1.11.0 sent Istio a subset with an empty name; Istio rejected it and
+        # the pods never got traffic.
         - experiment:
             duration: 6m
             templates:
               - name: baseline
                 specRef: stable
                 weight: 20
+                service:
+                  name: frontend-baseline
               - name: canary
                 specRef: canary
                 weight: 20
+                service:
+                  name: frontend-canary
             analyses:
               - name: compare
                 templateName: compare-http
