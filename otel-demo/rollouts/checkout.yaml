@@ -1,0 +1,117 @@
+# Canary for checkout, tested by us before any customer sees it.
+#
+#   frontend -> [sidecar: VirtualService] -> checkout stable  (everyone)
+#                                         -> checkout canary  (test header)
+#
+#   1. The canary runs, but only requests with the test header reach it
+#   2. The release waits until someone promotes it by hand
+#   3. 50% of all orders, checked automatically, then 100%
+#
+# This is east-west traffic: the header must be on the call from frontend to
+# checkout, not only on the request that enters the cluster. Istio routes one
+# hop at a time and does not copy headers from one request to the next.
+apiVersion: argoproj.io/v1alpha1
+kind: Rollout
+metadata:
+  name: checkout
+  labels:
+    app.kubernetes.io/part-of: otel-demo
+spec:
+  replicas: 1
+  revisionHistoryLimit: 3
+  # checkout has no readiness probe, and the upstream chart only accepts HTTP
+  # probes while checkout speaks gRPC. Waiting 15 seconds before the canary
+  # counts as available gives it time to start before it gets traffic.
+  minReadySeconds: 15
+  # Pod template from the chart's Deployment, see frontend.yaml
+  workloadRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: checkout
+    scaleDown: onsuccess
+  strategy:
+    canary:
+      trafficRouting:
+        # Routes that Argo Rollouts may add to and remove from the
+        # VirtualService. Argo CD ignores this one by name (infra repo,
+        # platform/apps/otel-demo.yaml).
+        managedRoutes:
+          - name: canary-testers
+        istio:
+          virtualService:
+            name: checkout
+            routes:
+              - primary
+          destinationRule:
+            name: checkout
+            stableSubsetName: stable
+            canarySubsetName: canary
+      # Starts with the 50% step. During the header test the canary has too
+      # little traffic to be measured.
+      analysis:
+        startingStep: 5
+        templates:
+          - templateName: canary-grpc
+        args:
+          - name: workload
+            value: checkout
+          - name: canary-hash
+            valueFrom:
+              podTemplateHashValue: Latest
+      steps:
+        # 0: start the canary without giving it a share of the traffic
+        - setCanaryScale:
+            replicas: 1
+        # 1: requests with this header go to the canary
+        - setHeaderRoute:
+            name: canary-testers
+            match:
+              - headerName: x-canary
+                headerValue:
+                  exact: "true"
+        # 2: wait for "kubectl argo rollouts promote checkout"
+        - pause: {}
+        # 3: scale by traffic weight again
+        - setCanaryScale:
+            matchTrafficWeight: true
+        # 4 and 5
+        - setWeight: 50
+        - pause: {duration: 10m}
+---
+apiVersion: networking.istio.io/v1
+kind: VirtualService
+metadata:
+  name: checkout
+  labels:
+    app.kubernetes.io/part-of: otel-demo
+spec:
+  hosts:
+    - checkout
+  http:
+    - name: primary
+      route:
+        - destination:
+            host: checkout
+            subset: stable
+          weight: 100
+        - destination:
+            host: checkout
+            subset: canary
+          weight: 0
+---
+apiVersion: networking.istio.io/v1
+kind: DestinationRule
+metadata:
+  name: checkout
+  labels:
+    app.kubernetes.io/part-of: otel-demo
+spec:
+  host: checkout
+  subsets:
+    # Argo Rollouts adds the label rollouts-pod-template-hash to each subset
+    - name: stable
+      labels:
+        opentelemetry.io/name: checkout
+    - name: canary
+      labels:
+        opentelemetry.io/name: checkout

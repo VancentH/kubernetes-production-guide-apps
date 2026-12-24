@@ -65,6 +65,11 @@ opentelemetry-demo:
       ports:
         - name: grpc
           value: 8080
+      # Release number of our canary (rollouts/checkout.yaml), visible as
+      # service.version on every span. Changing it starts a release.
+      envOverrides:
+        - name: OTEL_RESOURCE_ATTRIBUTES
+          value: service.version=3.1.0-r1,service.criticality=critical
     currency:
       service:
         port: 0
@@ -168,6 +173,10 @@ opentelemetry-demo:
       envOverrides:
         - name: LOCUST_BROWSER_TRAFFIC_ENABLED
           value: "false"
+        # Default 5. Only about 1 in 16 actions is an order; more users give the
+        # checkout canary enough orders to be judged.
+        - name: LOCUST_USERS
+          value: "20"
       resources:
         requests:
           memory: 300Mi

@@ -1,0 +1,44 @@
+# Is the canary healthy? Shared by the Rollouts of gRPC services.
+#
+# Like analysis-http.yaml, with two differences:
+# - gRPC answers HTTP 200 even when a call fails; the result is in
+#   grpc_response_status. Same error codes as the SLOs (slos/).
+# - The windows are longer: checkout gets only a few orders per minute.
+apiVersion: argoproj.io/v1alpha1
+kind: AnalysisTemplate
+metadata:
+  name: canary-grpc
+spec:
+  args:
+    - name: workload
+    - name: canary-hash
+  metrics:
+    - name: success-rate
+      # Let the query window fill up first
+      initialDelay: 5m
+      interval: 1m
+      # The third failed measurement aborts the release
+      failureLimit: 2
+      successCondition: len(result) > 0 && result[0] >= 0.95
+      provider:
+        prometheus:
+          address: http://kube-prometheus-stack-prometheus.observability.svc:9090
+          query: |
+            1 - (
+              (sum(rate(istio_requests_total{reporter="destination", destination_workload_namespace="otel-demo", destination_workload="{{args.workload}}", pod=~"{{args.workload}}-{{args.canary-hash}}-.*", grpc_response_status=~"2|4|8|13|14|15"}[5m])) or vector(0))
+              /
+              sum(rate(istio_requests_total{reporter="destination", destination_workload_namespace="otel-demo", destination_workload="{{args.workload}}", pod=~"{{args.workload}}-{{args.canary-hash}}-.*"}[5m]))
+            )
+
+    # Tier 1 target is p99 < 1s. With so few orders p99 is just the slowest one,
+    # so the canary is judged by p95.
+    - name: latency-p95
+      initialDelay: 5m
+      interval: 1m
+      failureLimit: 2
+      successCondition: len(result) > 0 && result[0] < 1000
+      provider:
+        prometheus:
+          address: http://kube-prometheus-stack-prometheus.observability.svc:9090
+          query: |
+            histogram_quantile(0.95, sum by (le) (rate(istio_request_duration_milliseconds_bucket{reporter="destination", destination_workload_namespace="otel-demo", destination_workload="{{args.workload}}", pod=~"{{args.workload}}-{{args.canary-hash}}-.*"}[5m])))
