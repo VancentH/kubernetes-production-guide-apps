@@ -117,7 +117,7 @@ opentelemetry-demo:
       # Any change to the pod template starts a canary (rollouts/frontend.yaml).
       # Raise this number to release without changing anything else.
       podAnnotations:
-        kpg.io/release: "5"
+        kpg.io/release: "4"
       # The upstream chart has no readiness probe, so a new pod counted as ready
       # before the app listened on its port, and the first requests failed
       # (503, response flags URX,UF). Every release would start with errors.
@@ -129,10 +129,6 @@ opentelemetry-demo:
           port: 8080
         periodSeconds: 5
       resources:
-        # DRILL: slow on purpose. Requests still succeed, but the app has to
-        # wait for CPU time.
-        limits:
-          cpu: 100m
         requests:
           memory: 150Mi
     frontend-proxy:
