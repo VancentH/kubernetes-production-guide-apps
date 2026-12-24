@@ -16,6 +16,15 @@ spec:
   hostnames:
     - {{ .Values.route.hostname | quote }}
   rules:
-    - backendRefs:
+    # Baggage decides who reaches a canary (rollouts/checkout.yaml), so it must
+    # not come from the internet. Testers enter behind the Gateway instead, with
+    # kubectl port-forward to frontend-proxy. Side effect: baggage set by the
+    # shop's own browser code (session ID, telemetry only) is dropped as well.
+    - filters:
+        - type: RequestHeaderModifier
+          requestHeaderModifier:
+            remove:
+              - baggage
+      backendRefs:
         - name: frontend-proxy
           port: 8080
