@@ -1,4 +1,7 @@
-# Weighted canary for frontend.
+# Release of frontend in two stages:
+#   1. Experiment, 6 minutes: one fresh pod of the old and one of the new
+#      version, 20% of the traffic each, compared with each other
+#   2. Canary: 50% for 3 minutes, checked against fixed limits, then 100%
 #
 #   Gateway -> frontend-proxy -> [sidecar: VirtualService] -> frontend stable
 #                                                          -> frontend canary
@@ -38,10 +41,10 @@ spec:
             name: frontend
             stableSubsetName: stable
             canarySubsetName: canary
-      # Runs in the background from the first traffic shift until the end. A
-      # failure at any point sends all traffic back to stable.
+      # Runs in the background from the 50% step until the end. A failure at any
+      # point, also in the Experiment, sends all traffic back to stable.
       analysis:
-        startingStep: 1
+        startingStep: 2
         templates:
           - templateName: canary-http
         args:
@@ -51,8 +54,26 @@ spec:
             valueFrom:
               podTemplateHashValue: Latest
       steps:
-        - setWeight: 10
-        - pause: {duration: 5m}
+        # 0: the Experiment creates the two pods and a Service for each, sends
+        # them traffic, and removes everything at the end
+        - experiment:
+            duration: 6m
+            templates:
+              - name: baseline
+                specRef: stable
+                weight: 20
+              - name: canary
+                specRef: canary
+                weight: 20
+            analyses:
+              - name: compare
+                templateName: compare-http
+                args:
+                  - name: baseline-rs
+                    value: "{{templates.baseline.replicaset.name}}"
+                  - name: canary-rs
+                    value: "{{templates.canary.replicaset.name}}"
+        # 1 and 2
         - setWeight: 50
         - pause: {duration: 3m}
 ---

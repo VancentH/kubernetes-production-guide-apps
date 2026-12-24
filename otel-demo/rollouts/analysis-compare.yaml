@@ -1,0 +1,63 @@
+# Is the new version worse than the old one? Used by the Experiment step of
+# frontend.
+#
+# analysis-http.yaml checks fixed limits (p95 < 500 ms). A release that goes
+# from 100 to 300 ms passes them, although it is three times slower. Here two
+# fresh pods, one of each version, get the same share of the traffic at the
+# same time and are compared with each other. Both start cold, so the
+# comparison is fair; the running stable pod would have warm caches.
+#
+# baseline-rs and canary-rs are the ReplicaSet names of the Experiment. The
+# queries match pods, not destination_workload: Istio does not count these pods
+# as "frontend". The SLOs therefore do not see the Experiment's share of the
+# traffic (40%) while it runs.
+apiVersion: argoproj.io/v1alpha1
+kind: AnalysisTemplate
+metadata:
+  name: compare-http
+spec:
+  args:
+    - name: baseline-rs
+    - name: canary-rs
+  metrics:
+    # Difference in success rate: -0.05 = the canary fails 5 points more often
+    - name: success-rate-difference
+      initialDelay: 150s
+      interval: 30s
+      failureLimit: 2
+      successCondition: len(result) > 0 && result[0] >= -0.05
+      provider:
+        prometheus:
+          address: http://kube-prometheus-stack-prometheus.observability.svc:9090
+          query: |
+            (
+              (sum(rate(istio_requests_total{reporter="destination", destination_workload_namespace="otel-demo", pod=~"{{args.baseline-rs}}-.*", response_code=~"5.."}[3m])) or vector(0))
+              / sum(rate(istio_requests_total{reporter="destination", destination_workload_namespace="otel-demo", pod=~"{{args.baseline-rs}}-.*"}[3m]))
+            )
+            -
+            (
+              (sum(rate(istio_requests_total{reporter="destination", destination_workload_namespace="otel-demo", pod=~"{{args.canary-rs}}-.*", response_code=~"5.."}[3m])) or vector(0))
+              / sum(rate(istio_requests_total{reporter="destination", destination_workload_namespace="otel-demo", pod=~"{{args.canary-rs}}-.*"}[3m]))
+            )
+
+    # Average latency, canary divided by baseline: 1.5 = 50% slower. The average
+    # and not p95, because with this little traffic p95 jumps from one histogram
+    # bucket to the next.
+    - name: latency-ratio
+      initialDelay: 150s
+      interval: 30s
+      failureLimit: 2
+      successCondition: len(result) > 0 && result[0] <= 1.5
+      provider:
+        prometheus:
+          address: http://kube-prometheus-stack-prometheus.observability.svc:9090
+          query: |
+            (
+              sum(rate(istio_request_duration_milliseconds_sum{reporter="destination", destination_workload_namespace="otel-demo", pod=~"{{args.canary-rs}}-.*"}[3m]))
+              / sum(rate(istio_request_duration_milliseconds_count{reporter="destination", destination_workload_namespace="otel-demo", pod=~"{{args.canary-rs}}-.*"}[3m]))
+            )
+            /
+            (
+              sum(rate(istio_request_duration_milliseconds_sum{reporter="destination", destination_workload_namespace="otel-demo", pod=~"{{args.baseline-rs}}-.*"}[3m]))
+              / sum(rate(istio_request_duration_milliseconds_count{reporter="destination", destination_workload_namespace="otel-demo", pod=~"{{args.baseline-rs}}-.*"}[3m]))
+            )
