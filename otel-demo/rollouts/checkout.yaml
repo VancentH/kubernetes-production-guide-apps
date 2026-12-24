@@ -9,7 +9,11 @@
 #
 # This is east-west traffic: the header must be on the call from frontend to
 # checkout, not only on the request that enters the cluster. Istio routes one
-# hop at a time and does not copy headers from one request to the next.
+# hop at a time and does not copy headers from one request to the next, so a
+# custom header (x-canary) stops at frontend. OpenTelemetry Baggage does not:
+# the OpenTelemetry SDK in each service passes it on with every call.
+#
+#   curl -H 'baggage: kpg.canary=true' ...
 apiVersion: argoproj.io/v1alpha1
 kind: Rollout
 metadata:
@@ -62,13 +66,15 @@ spec:
         # 0: start the canary without giving it a share of the traffic
         - setCanaryScale:
             replicas: 1
-        # 1: requests with this header go to the canary
+        # 1: requests with kpg.canary=true in their baggage go to the canary.
+        # Baggage is one header with a comma-separated list, for example
+        # "session.id=abc,kpg.canary=true", and the regex must match all of it.
         - setHeaderRoute:
             name: canary-testers
             match:
-              - headerName: x-canary
+              - headerName: baggage
                 headerValue:
-                  exact: "true"
+                  regex: '(.*,)?\s*kpg\.canary=true\s*([,;].*)?'
         # 2: wait for "kubectl argo rollouts promote checkout"
         - pause: {}
         # 3: scale by traffic weight again

@@ -3,7 +3,7 @@
 # of checkout handled it.
 #
 #   ./scripts/test-order.sh                       # normal order
-#   ./scripts/test-order.sh 'x-canary: true'      # with an extra header
+#   ./scripts/test-order.sh 'baggage: kpg.canary=true'  # reach the canary
 #   SHOP_URL=http://localhost:8080 ./scripts/test-order.sh ...
 #
 # Look up the trace in Grafana > Explore > Tempo (TraceQL tab, paste the ID)
