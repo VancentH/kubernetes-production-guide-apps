@@ -50,7 +50,8 @@ opentelemetry-demo:
       ports:
         - name: grpc
           value: 8080
-        - name: prometheus
+        # Metrics over HTTP; the name must say so (Kyverno: service-port-names)
+        - name: http-prometheus
           value: 9465
       resources:
         requests:
