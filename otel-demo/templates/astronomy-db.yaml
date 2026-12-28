@@ -1,0 +1,99 @@
+{{- /*
+PostgreSQL with the shop's orders and products. Replaces the chart's own
+astronomy-db, which has no volume (a restart loses all orders) and is a
+Deployment: during an update two databases would briefly use the same volume.
+A StatefulSet stops the old pod first.
+
+Schema, products and passwords come from the upstream demo (init.sql). They
+are demo values from a public repo; a real database gets them from Vault.
+*/ -}}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: astronomy-db-init
+  labels:
+    app.kubernetes.io/part-of: otel-demo
+data:
+  # Runs only when the volume is empty
+  init.sql: |
+{{ required "init.sql not found in the upstream chart" ((index .Subcharts "opentelemetry-demo").Files.Get "postgresql/init.sql") | indent 4 }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: astronomy-db
+  labels:
+    app.kubernetes.io/part-of: otel-demo
+spec:
+  selector:
+    opentelemetry.io/name: astronomy-db
+  ports:
+    - name: tcp-postgresql
+      port: 5432
+      targetPort: 5432
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: astronomy-db
+  labels:
+    app.kubernetes.io/part-of: otel-demo
+spec:
+  serviceName: astronomy-db
+  replicas: 1
+  selector:
+    matchLabels:
+      opentelemetry.io/name: astronomy-db
+  template:
+    metadata:
+      labels:
+        opentelemetry.io/name: astronomy-db
+        app.kubernetes.io/name: astronomy-db
+        app.kubernetes.io/component: astronomy-db
+        app.kubernetes.io/part-of: otel-demo
+    spec:
+      nodeSelector:
+        node-role.kpg.io/pool: workload
+      containers:
+        - name: astronomy-db
+          image: postgres:18.4
+          args: ["postgres", "-c", "shared_preload_libraries=pg_stat_statements"]
+          env:
+            - name: POSTGRES_PASSWORD
+              value: changeit
+          ports:
+            - name: tcp-postgresql
+              containerPort: 5432
+          readinessProbe:
+            exec:
+              # Over TCP: while init.sql runs, only the local socket is open
+              command: ["pg_isready", "-h", "127.0.0.1", "-U", "postgres", "-d", "astronomy_db"]
+            periodSeconds: 5
+          resources:
+            requests:
+              memory: 100Mi
+            limits:
+              memory: 256Mi
+          volumeMounts:
+            # PostgreSQL 18 keeps its data in a subdirectory (18/docker)
+            - name: data
+              mountPath: /var/lib/postgresql
+            - name: init
+              mountPath: /docker-entrypoint-initdb.d
+      volumes:
+        - name: init
+          configMap:
+            name: astronomy-db-init
+  volumeClaimTemplates:
+    - apiVersion: v1
+      kind: PersistentVolumeClaim
+      metadata:
+        name: data
+        labels:
+          # Velero backs up volumes with this label (infra repo)
+          kpg.io/backup: "true"
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        resources:
+          requests:
+            storage: 1Gi

@@ -209,6 +209,10 @@ opentelemetry-demo:
         limits:
           memory: 600Mi
 
+    # Replaced by our own StatefulSet with a volume (templates/astronomy-db.yaml)
+    astronomy-db:
+      enabled: false
+
     # Only the image tag of the init container changes, see above
     flagd:
       initContainers:
