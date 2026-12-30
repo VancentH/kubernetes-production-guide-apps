@@ -1,6 +1,6 @@
 # kubernetes-production-guide-apps
 
-Application workloads for the [Kubernetes Production Guide](https://github.com/VancentH/kubernetes-production-guide-infra) lab,
+Application workloads for the Kubernetes Production Guide lab,
 deployed by Argo CD.
 
 | Path | What it is |
@@ -9,7 +9,7 @@ deployed by Argo CD.
 
 ## How it is deployed
 
-The platform (infra repo) owns the cluster, the namespaces and the Argo CD
+The platform (infra repo, not public) owns the cluster, the namespaces and the Argo CD
 `Application` objects. This repo owns what runs inside the namespace:
 
 - Argo CD project `apps` may only read this repo and deploy into `otel-demo`
@@ -24,3 +24,9 @@ helm template otel-demo otel-demo --namespace otel-demo > /tmp/otel-demo.yaml
 # No cluster-scoped kinds should appear
 grep -E '^kind: (ClusterRole|ClusterRoleBinding|CustomResourceDefinition|Namespace)' /tmp/otel-demo.yaml
 ```
+
+## License
+
+[MIT](LICENSE), except `otel-demo/files/frontend-proxy/envoy.tmpl.yaml`: it comes from
+the OpenTelemetry Demo, was changed for this lab, and stays under the
+[Apache License 2.0](otel-demo/files/frontend-proxy/LICENSE).
