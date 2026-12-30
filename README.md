@@ -1,6 +1,6 @@
 # kubernetes-production-guide-apps
 
-Application workloads for the [Kubernetes Production Guide](https://github.com/VancentH) lab,
+Application workloads for the [Kubernetes Production Guide](https://github.com/VancentH/kubernetes-production-guide-infra) lab,
 deployed by Argo CD.
 
 | Path | What it is |
