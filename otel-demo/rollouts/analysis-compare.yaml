@@ -1,16 +1,11 @@
-# Is the new version worse than the old one? Used by the Experiment step of
-# frontend.
+# Is the new version worse than the old one? Used by the Experiment of frontend.
 #
-# analysis-http.yaml checks fixed limits (p95 < 500 ms). A release that goes
-# from 100 to 300 ms passes them, although it is three times slower. Here two
-# fresh pods, one of each version, get the same share of the traffic at the
-# same time and are compared with each other. Both start cold, so the
-# comparison is fair; the running stable pod would have warm caches.
+# Fixed limits (analysis-http.yaml) miss a release that goes from 100 to 300 ms. Here two
+# fresh pods, one of each version, get the same share of the traffic and are compared. Both
+# start cold; the running stable pod would have warm caches.
 #
-# baseline-rs and canary-rs are the ReplicaSet names of the Experiment. The
-# queries match pods, not destination_workload: Istio does not count these pods
-# as "frontend". The SLOs therefore do not see the Experiment's share of the
-# traffic (40%) while it runs.
+# The queries match pods and not destination_workload, because Istio does not count these
+# pods as "frontend". For the same reason the SLOs do not see this 40% of the traffic.
 apiVersion: argoproj.io/v1alpha1
 kind: AnalysisTemplate
 metadata:

@@ -1,8 +1,5 @@
-# SLOs for product-catalog (tier 2: List and view products).
-# Targets from the service tiers in the design doc (Part 0). Measured by the
-# Istio sidecar of product-catalog (reporter="destination"), so the numbers are what
-# its callers experience at its door, independent of the app's own metrics.
-# Sloth turns this into recording rules and multi-window burn-rate alerts.
+# Tier 2. Measured by the Istio sidecar of product-catalog, so it shows what the callers
+# experience, independent of the app's own metrics.
 apiVersion: sloth.slok.dev/v1
 kind: PrometheusServiceLevel
 metadata:
@@ -40,8 +37,7 @@ spec:
       description: "p95 < 500ms: 95% of requests finish within 500ms."
       sli:
         events:
-          # Slow requests = all requests minus those in the <= 500ms bucket.
-          # Prometheus 3 stores bucket bounds as floats ("500.0"), hence the regex.
+          # Prometheus 3 stores bucket bounds as floats, hence the regex
           errorQuery: |
             sum(rate(istio_request_duration_milliseconds_count{reporter="destination", destination_workload_namespace="otel-demo", destination_workload="product-catalog"}[{{.window}}]))
             -

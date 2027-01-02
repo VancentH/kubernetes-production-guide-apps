@@ -1,7 +1,6 @@
-# Wrapper chart: pins the upstream OpenTelemetry Demo chart and adds the
-# resources this lab needs around it (the HTTPRoute). The app team owns the
-# chart version and values here; the platform team only decides that the
-# Application exists (infra repo, platform/apps/otel-demo.yaml).
+# Pins the upstream OpenTelemetry Demo chart and adds what this lab needs around it.
+# The app team owns this repo; the platform team only creates the Application that
+# deploys it (platform/apps/templates/otel-demo.yaml in the infra repo).
 apiVersion: v2
 name: otel-demo
 description: OpenTelemetry Demo online shop for the Kubernetes Production Guide lab

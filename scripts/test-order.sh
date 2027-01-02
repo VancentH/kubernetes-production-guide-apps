@@ -2,15 +2,18 @@
 # Place one test order in the shop and print its trace ID, to see which version
 # of checkout handled it.
 #
-#   ./scripts/test-order.sh                       # normal order
-#   ./scripts/test-order.sh 'baggage: kpg.canary=true'  # reach the canary
-#   SHOP_URL=http://localhost:8080 ./scripts/test-order.sh ...
+#   export SHOP_URL=https://shop.lab.example.com         # your own shop
+#   ./scripts/test-order.sh
+#
+# To reach a canary of checkout, go behind the Gateway, which drops this header:
+#   kubectl -n otel-demo port-forward svc/frontend-proxy 8080:8080
+#   SHOP_URL=http://localhost:8080 ./scripts/test-order.sh 'baggage: kpg.canary=true'
 #
 # Look up the trace in Grafana > Explore > Tempo (TraceQL tab, paste the ID)
 # and open a span of the checkout service: service.version shows the release.
 set -euo pipefail
 
-SHOP_URL="${SHOP_URL:-https://shop.lab.vilog.dev}"
+: "${SHOP_URL:?is not set, e.g. export SHOP_URL=https://shop.lab.example.com}"
 EXTRA_HEADER="${1:-}"
 
 TRACE_ID="$(openssl rand -hex 16)"

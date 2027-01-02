@@ -1,15 +1,6 @@
-# Release of frontend in two stages:
-#   1. Experiment, 6 minutes: one fresh pod of the old and one of the new
-#      version, 20% of the traffic each, compared with each other
-#   2. Canary: 50% for 3 minutes, checked against fixed limits, then 100%
-#
-#   Gateway -> frontend-proxy -> [sidecar: VirtualService] -> frontend stable
-#                                                          -> frontend canary
-#
-# The traffic is split between frontend-proxy and frontend, not at the
-# Gateway: the Gateway only knows frontend-proxy. frontend-proxy's sidecar
-# applies the VirtualService because the request's Host is "frontend"
-# (auto_host_rewrite in files/frontend-proxy/envoy.tmpl.yaml).
+# The traffic is split between frontend-proxy and frontend, not at the Gateway, which only
+# knows frontend-proxy. This needs the Host "frontend", see auto_host_rewrite in
+# files/frontend-proxy/envoy.tmpl.yaml.
 apiVersion: argoproj.io/v1alpha1
 kind: Rollout
 metadata:
@@ -19,9 +10,8 @@ metadata:
 spec:
   replicas: 1
   revisionHistoryLimit: 3
-  # The pod template stays in the upstream chart's Deployment, so image, env
-  # and resources are still set in values.yaml. A change there starts a canary.
-  # The Deployment itself is scaled to 0 once the Rollout is healthy.
+  # The pod template stays in the upstream chart's Deployment, so a change in values.yaml
+  # starts a release. The Deployment is scaled to 0 once the Rollout is healthy.
   workloadRef:
     apiVersion: apps/v1
     kind: Deployment
@@ -35,14 +25,12 @@ spec:
             name: frontend
             routes:
               - primary
-          # Subsets of one Service instead of two Services: callers keep using
-          # the name "frontend"
+          # Subsets of one Service: callers keep using the name "frontend"
           destinationRule:
             name: frontend
             stableSubsetName: stable
             canarySubsetName: canary
-      # Runs in the background from the 50% step until the end. A failure at any
-      # point, also in the Experiment, sends all traffic back to stable.
+      # In the background until the end. Any failure sends all traffic back to stable.
       analysis:
         startingStep: 2
         templates:
@@ -54,11 +42,8 @@ spec:
             valueFrom:
               podTemplateHashValue: Latest
       steps:
-        # 0: the Experiment creates the two pods and a Service for each, sends
-        # them traffic, and removes everything at the end.
-        # The Service names are set on purpose. Without them, Argo Rollouts
-        # v1.11.0 sent Istio a subset with an empty name; Istio rejected it and
-        # the pods never got traffic.
+        # The Service names are set on purpose. Without them, Argo Rollouts v1.11.0 sent
+        # Istio a subset with an empty name, and the pods never got traffic.
         - experiment:
             duration: 6m
             templates:
@@ -80,7 +65,6 @@ spec:
                     value: "{{templates.baseline.replicaset.name}}"
                   - name: canary-rs
                     value: "{{templates.canary.replicaset.name}}"
-        # 1 and 2
         - setWeight: 50
         - pause: {duration: 3m}
 ---
@@ -95,8 +79,7 @@ spec:
     - frontend
   http:
     - name: primary
-      # Argo Rollouts changes the weights during a release (Argo CD ignores
-      # them, see platform/apps/otel-demo.yaml in the infra repo)
+      # Argo Rollouts changes the weights during a release, and Argo CD ignores them
       route:
         - destination:
             host: frontend
@@ -116,7 +99,6 @@ metadata:
 spec:
   host: frontend
   subsets:
-    # Argo Rollouts adds the label rollouts-pod-template-hash to each subset
     - name: stable
       labels:
         opentelemetry.io/name: frontend

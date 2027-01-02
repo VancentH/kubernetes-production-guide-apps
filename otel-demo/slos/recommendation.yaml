@@ -1,8 +1,5 @@
-# SLOs for recommendation (tier 3: Show recommendations (hidden on failure)).
-# Targets from the service tiers in the design doc (Part 0). Measured by the
-# Istio sidecar of recommendation (reporter="destination"), so the numbers are what
-# its callers experience at its door, independent of the app's own metrics.
-# Sloth turns this into recording rules and multi-window burn-rate alerts.
+# Tier 3. Measured by the Istio sidecar of recommendation, so it shows what the callers
+# experience, independent of the app's own metrics.
 apiVersion: sloth.slok.dev/v1
 kind: PrometheusServiceLevel
 metadata:

@@ -1,14 +1,11 @@
-# Values for the upstream opentelemetry-demo chart live under its name.
 opentelemetry-demo:
   default:
     schedulingRules:
-      # App workloads run on the autoscaled workload pool, not the system pool
       nodeSelector:
         node-role.kpg.io/pool: workload
 
   components:
-    # Not needed for this lab: the LLM agent stack (agent, chatbot, mcp) and
-    # the telemetry docs site. Turning them off saves about 1.6 GiB of memory.
+    # Not needed for this lab; saves about 1.6 GiB of memory
     agent:
       enabled: false
     chatbot:
@@ -18,32 +15,18 @@ opentelemetry-demo:
     telemetry-docs:
       enabled: false
 
-    # ---- Service ports that Istio understands ------------------------------
-    # The upstream chart names every service port "tcp-service". Istio reads
-    # the protocol from the port name, and a "tcp" prefix means plain TCP: no
-    # HTTP/gRPC metrics (istio_requests_total, so no SLOs), and no HTTP routing
-    # (no canary or header routing for Argo Rollouts). Each service below
-    # turns the chart's port off and declares it again as "grpc" or "http".
-    # Kafka, PostgreSQL and Valkey are not HTTP and stay TCP.
+    # Three deviations from the upstream chart in the services below:
     #
-    # "port: 0" turns it off: the chart only adds "tcp-service" when
-    # service.port is truthy, and 0 is false in Go templates. ("port: null"
-    # would be cleaner, but Helm does not remove a subchart default with null.)
+    # Ports: upstream names every port "tcp-service". Istio reads the protocol from the name,
+    # and "tcp" means no HTTP metrics (so no SLOs) and no canary routing. "port: 0" turns the
+    # upstream port off, because Helm cannot remove a subchart default with null.
     #
-    # ---- Memory requests below the limits ----------------------------------
-    # The upstream chart sets only limits, so Kubernetes uses the limit as the
-    # request and the scheduler reserves the worst case for every pod. On one
-    # 8 GB node that left no room for a rolling update (new pod starts before
-    # the old one stops), and rollouts got stuck in Pending. Requests should
-    # match typical usage; the limits (unchanged, from the chart) cap the
-    # worst case. Check real usage with: kubectl -n otel-demo top pods
+    # Memory requests: upstream sets only limits, which then also count as requests. That left
+    # no room on an 8 GB node for a rolling update.
     #
-    # ---- Init containers with a fixed image tag -----------------------------
-    # The chart uses busybox:latest in seven services, which the Kyverno policy
-    # image-tag rejects (infra repo, platform/policies). Helm replaces lists as a
-    # whole, so each init container is repeated here with a fixed tag.
+    # Init containers: upstream uses busybox:latest, which the Kyverno policy image-tag rejects.
+    # Helm replaces lists as a whole, so each one is repeated here.
 
-    # gRPC services
     ad:
       service:
         port: 0
@@ -75,8 +58,7 @@ opentelemetry-demo:
       ports:
         - name: grpc
           value: 8080
-      # Release number of our canary (rollouts/checkout.yaml), visible as
-      # service.version on every span. Changing it starts a release.
+      # Changing this number starts a release. Visible as service.version on every span.
       envOverrides:
         - name: OTEL_RESOURCE_ATTRIBUTES
           value: service.version=3.1.0-r2,service.criticality=critical
@@ -119,7 +101,6 @@ opentelemetry-demo:
         requests:
           memory: 200Mi
 
-    # HTTP services
     email:
       service:
         port: 0
@@ -132,15 +113,12 @@ opentelemetry-demo:
       ports:
         - name: http
           value: 8080
-      # Any change to the pod template starts a canary (rollouts/frontend.yaml).
-      # Raise this number to release without changing anything else.
+      # Changing this number starts a release without changing anything else
       podAnnotations:
         kpg.io/release: "4"
-      # The upstream chart has no readiness probe, so a new pod counted as ready
-      # before the app listened on its port, and the first requests failed
-      # (503, response flags URX,UF). Every release would start with errors.
-      # The chart's schema only accepts httpGet; favicon.ico is a static file, so
-      # the check does not depend on the backend services.
+      # Without a probe a new pod counts as ready before the app listens, and every
+      # release starts with errors. favicon.ico is a static file, so the check does not
+      # depend on the backend services.
       readinessProbe:
         httpGet:
           path: /favicon.ico
@@ -155,15 +133,14 @@ opentelemetry-demo:
       ports:
         - name: http
           value: 8080
-      # Envoy config with Host rewriting (templates/frontend-proxy-envoy.yaml),
-      # mounted over the image's built-in template
+      # templates/frontend-proxy-envoy.yaml, over the template in the image
       mountedConfigMaps:
         - name: envoy-config
           existingConfigMap: frontend-proxy-envoy
           mountPath: /home/envoy/envoy.tmpl.yaml
           subPath: envoy.tmpl.yaml
       # A subPath mount is not updated in a running pod. Raise this number when
-      # files/frontend-proxy/envoy.tmpl.yaml changes, to restart Envoy.
+      # files/frontend-proxy/envoy.tmpl.yaml changes.
       podAnnotations:
         kpg.io/envoy-config: "2"
     image-provider:
@@ -194,13 +171,12 @@ opentelemetry-demo:
       ports:
         - name: http
           value: 8089
-      # Browser users run a headless Chromium (Playwright) and are the main
-      # memory consumer; plain HTTP users are enough to drive traffic
+      # Browser users run a headless Chromium and need most of the memory
       envOverrides:
         - name: LOCUST_BROWSER_TRAFFIC_ENABLED
           value: "false"
-        # Default 5. Only about 1 in 16 actions is an order; more users give the
-        # checkout canary enough orders to be judged.
+        # Only about 1 in 16 actions is an order. With fewer users, checkout
+        # gets too few orders to judge a canary.
         - name: LOCUST_USERS
           value: "20"
       resources:
@@ -213,7 +189,6 @@ opentelemetry-demo:
     astronomy-db:
       enabled: false
 
-    # Only the image tag of the init container changes, see above
     flagd:
       initContainers:
         - name: init-config
@@ -225,7 +200,6 @@ opentelemetry-demo:
             - name: config-rw
               mountPath: /config-rw
 
-    # Not HTTP: only memory requests
     kafka:
       resources:
         requests:
@@ -247,11 +221,8 @@ opentelemetry-demo:
           image: busybox:1.38.0
           command: ["sh", "-c", "until nc -z -v -w30 kafka 9092; do echo waiting for kafka; sleep 2; done;"]
 
-  # The demo's own collector stays, as the single OTLP endpoint the services
-  # send to (otel-collector:4317/4318). It runs as a Deployment without the
-  # Kubernetes presets: those need a ClusterRole, which the "apps" AppProject
-  # does not allow, and node and cluster metrics belong to the platform
-  # observability stack (Part 2), not to the app.
+  # No Kubernetes presets: those need a ClusterRole, which the AppProject "apps" does not
+  # allow. Node and cluster metrics are the job of the platform.
   opentelemetry-collector:
     mode: deployment
     resources:
@@ -270,10 +241,8 @@ opentelemetry-demo:
         metrics:
           enabled: false
     config:
-      # Telemetry goes to the platform's backends in the observability
-      # namespace (infra repo). The demo's own exporters (Jaeger, OpenSearch,
-      # Prometheus in this namespace) stay defined but unused: the collector
-      # only starts the exporters that a pipeline uses.
+      # To the platform's backends. The demo's own exporters stay defined, but the collector
+      # only starts those that a pipeline uses.
       exporters:
         debug:
           verbosity: basic
@@ -289,8 +258,7 @@ opentelemetry-demo:
             insecure: true
           sending_queue:
             batch: {}
-        # Loki accepts OTLP natively; trace_id and span_id end up as
-        # structured metadata, which links each log line to its trace
+        # trace_id and span_id become structured metadata, which links logs to traces
         otlp_http/loki:
           endpoint: http://loki.observability.svc:3100/otlp
           tls:
@@ -300,18 +268,15 @@ opentelemetry-demo:
       service:
         pipelines:
           traces:
-            # span_metrics turns spans into request, error and duration
-            # metrics (the metrics pipeline sends them to Prometheus)
             exporters: [otlp_grpc/tempo, span_metrics]
           metrics:
             exporters: [otlp_http/prometheus]
           logs:
             exporters: [otlp_http/loki]
-          # No profiles backend in this lab
           profiles:
             exporters: [debug]
 
-  # Backends bundled with the demo are replaced by the platform stack (Part 2)
+  # Replaced by the stack of the platform
   jaeger:
     enabled: false
   prometheus:
@@ -321,6 +286,7 @@ opentelemetry-demo:
   opensearch:
     enabled: false
 
-# Public entry point of the shop, attached to the shared Gateway
+# Placeholder. The Application in the infra repo passes the real hostname (DNS_ZONE in
+# config.env).
 route:
-  hostname: shop.lab.vilog.dev
+  hostname: shop.lab.example.com

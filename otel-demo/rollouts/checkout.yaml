@@ -1,19 +1,10 @@
-# Canary for checkout, tested by us before any customer sees it.
-#
-#   frontend -> [sidecar: VirtualService] -> checkout stable  (everyone)
-#                                         -> checkout canary  (test header)
-#
-#   1. The canary runs, but only requests with the test header reach it
-#   2. The release waits until someone promotes it by hand
-#   3. 50% of all orders, checked automatically, then 100%
-#
-# This is east-west traffic: the header must be on the call from frontend to
-# checkout, not only on the request that enters the cluster. Istio routes one
-# hop at a time and does not copy headers from one request to the next, so a
-# custom header (x-canary) stops at frontend. OpenTelemetry Baggage does not:
-# the OpenTelemetry SDK in each service passes it on with every call.
+# Canary for checkout, tested by us before any customer sees it:
 #
 #   curl -H 'baggage: kpg.canary=true' ...
+#
+# Why baggage and not a custom header: the call from frontend to checkout decides, and Istio
+# does not copy headers from one request to the next. A custom header stops at frontend.
+# The OpenTelemetry SDK in each service passes baggage on with every call.
 apiVersion: argoproj.io/v1alpha1
 kind: Rollout
 metadata:
@@ -23,11 +14,9 @@ metadata:
 spec:
   replicas: 1
   revisionHistoryLimit: 3
-  # checkout has no readiness probe, and the upstream chart only accepts HTTP
-  # probes while checkout speaks gRPC. Waiting 15 seconds before the canary
-  # counts as available gives it time to start before it gets traffic.
+  # No readiness probe: the upstream chart only accepts HTTP probes, and checkout speaks
+  # gRPC. So give the canary time to start before it gets traffic.
   minReadySeconds: 15
-  # Pod template from the chart's Deployment, see frontend.yaml
   workloadRef:
     apiVersion: apps/v1
     kind: Deployment
@@ -36,9 +25,8 @@ spec:
   strategy:
     canary:
       trafficRouting:
-        # Routes that Argo Rollouts may add to and remove from the
-        # VirtualService. Argo CD ignores this one by name (infra repo,
-        # platform/apps/otel-demo.yaml).
+        # Argo CD ignores this route by name, see platform/apps/templates/otel-demo.yaml in the
+        # infra repo
         managedRoutes:
           - name: canary-testers
         istio:
@@ -50,8 +38,7 @@ spec:
             name: checkout
             stableSubsetName: stable
             canarySubsetName: canary
-      # Starts with the 50% step. During the header test the canary has too
-      # little traffic to be measured.
+      # The 50% step. During the header test there is too little traffic to measure.
       analysis:
         startingStep: 5
         templates:
@@ -63,24 +50,21 @@ spec:
             valueFrom:
               podTemplateHashValue: Latest
       steps:
-        # 0: start the canary without giving it a share of the traffic
+        # The canary runs, but gets no share of the traffic
         - setCanaryScale:
             replicas: 1
-        # 1: requests with kpg.canary=true in their baggage go to the canary.
-        # Baggage is one header with a comma-separated list, for example
-        # "session.id=abc,kpg.canary=true", and the regex must match all of it.
+        # Baggage is one header with a comma-separated list, such as
+        # "session.id=abc,kpg.canary=true", and the regex must match all of it
         - setHeaderRoute:
             name: canary-testers
             match:
               - headerName: baggage
                 headerValue:
                   regex: '(.*,)?\s*kpg\.canary=true\s*([,;].*)?'
-        # 2: wait for "kubectl argo rollouts promote checkout"
+        # Waits for: kubectl argo rollouts promote checkout -n otel-demo
         - pause: {}
-        # 3: scale by traffic weight again
         - setCanaryScale:
             matchTrafficWeight: true
-        # 4 and 5
         - setWeight: 50
         - pause: {duration: 10m}
 ---
@@ -114,7 +98,6 @@ metadata:
 spec:
   host: checkout
   subsets:
-    # Argo Rollouts adds the label rollouts-pod-template-hash to each subset
     - name: stable
       labels:
         opentelemetry.io/name: checkout
